@@ -1,0 +1,1 @@
+self.CHAVE_PUBLICA="BJCfmNcX56aimFwY9E1rtJMcr5gQFbuUxZbhRsp-0FDjD7zeZeDeeKxDoFQkj21fRNCZAsQXpfmcU23oywmcG1w";

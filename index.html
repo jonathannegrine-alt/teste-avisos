@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#2C6A4D">
+<title>Teste de avisos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<style>
+:root{--f:#F2F4F1;--s:#fff;--t:#16201B;--m:#5B6862;--l:#DDE3DE;--a:#2C6A4D;--na:#fff;--ok:#2A7A4C;--bad:#B42318;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--f:#0E1311;--s:#18201C;--t:#E7EDE9;--m:#9BA9A1;--l:#2A3530;--a:#7CC59C;--na:#0B1710;--ok:#7CC59C;--bad:#F4978E;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--f);color:var(--t);font:17px/1.5 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:24px 16px 48px;display:grid;gap:14px}
+h1{font-size:1.5rem;margin:0}
+h2{font-size:1.08rem;margin:0 0 6px}
+p{margin:0 0 10px}
+.m{color:var(--m);font-size:.94rem}
+section{background:var(--s);border:1px solid var(--l);border-radius:16px;padding:16px;min-width:0}
+button,.b{display:block;width:100%;min-height:50px;border:0;border-radius:12px;background:var(--a);color:var(--na);font:700 1rem system-ui,sans-serif;text-align:center;text-decoration:none;padding:13px;cursor:pointer}
+button:disabled{opacity:.55}
+textarea{width:100%;height:110px;margin:10px 0;border:1px solid var(--l);border-radius:10px;background:var(--f);color:var(--t);padding:10px;font:13px ui-monospace,monospace}
+.st{margin:10px 0 0;font-weight:600}
+.ok{color:var(--ok)}
+.bad{color:var(--bad)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Teste de avisos</h1>
+    <p class="m">Página só para testar notificações no celular. Não tem login, e o código do teste não fica salvo nesta página.</p>
+  </div>
+  <section>
+    <h2>1. Instalar</h2>
+    <p id="ti">No Chrome, toque em Instalar. Depois, abra pelo ícone novo na tela inicial.</p>
+    <button id="bi" type="button" hidden>Instalar</button>
+    <p class="m" id="mi">Se o botão não aparecer, toque nos três pontinhos do Chrome, depois em "Adicionar à tela inicial" e "Instalar".</p>
+  </section>
+  <section>
+    <h2>2. Permitir avisos</h2>
+    <p id="ta">Abra pelo ícone instalado antes de fazer este passo.</p>
+    <button id="ba" type="button">Permitir avisos</button>
+    <p class="st" id="sa" role="status"></p>
+  </section>
+  <section id="sc" hidden>
+    <h2>3. Copiar o código</h2>
+    <p>Copie e envie ao Claude, na conversa em que vocês estão fazendo o teste.</p>
+    <textarea id="cod" readonly aria-label="Código do teste"></textarea>
+    <button id="bc" type="button">Copiar código</button>
+    <p class="st" id="scst" role="status"></p>
+  </section>
+  <section>
+    <h2>Testar um link</h2>
+    <p>Toque e veja se abre no aplicativo do Claude ou no navegador.</p>
+    <a class="b" href="https://claude.ai/code" target="_blank" rel="noopener">Abrir o Claude</a>
+  </section>
+</main>
+<script src="config.js"></script>
+<script>
+const $ = i => document.getElementById(i);
+const instalado = matchMedia('(display-mode: standalone)').matches;
+let pedido = null;
+const st = (i, t, c) => { $(i).textContent = t; $(i).className = 'st ' + (c || ''); };
+
+if (instalado) {
+  $('ti').textContent = 'Instalado. Você abriu pelo ícone.';
+  $('mi').hidden = true;
+  $('ta').textContent = 'Toque no botão e escolha Permitir.';
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedido = e; if (!instalado) $('bi').hidden = false; });
+addEventListener('appinstalled', () => {
+  $('bi').hidden = true; $('mi').hidden = true;
+  $('ti').textContent = 'Instalado. Feche esta página e abra pelo ícone "Teste avisos".';
+});
+$('bi').onclick = async () => {
+  if (!pedido) return;
+  pedido.prompt(); await pedido.userChoice; pedido = null; $('bi').hidden = true;
+};
+
+const bytes = s => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const suporta = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function mostra(s) {
+  $('cod').value = btoa(JSON.stringify(s));
+  $('sc').hidden = false;
+  st('sa', 'Avisos permitidos.', 'ok');
+  $('ba').textContent = 'Conferir de novo';
+}
+
+(async () => {
+  if (!suporta) { $('ba').disabled = true; st('sa', 'Este navegador não aceita avisos. Abra no Chrome.', 'bad'); return; }
+  try {
+    const r = await navigator.serviceWorker.register('sw.js');
+    const s = await r.pushManager.getSubscription();
+    if (s && Notification.permission === 'granted') mostra(s);
+    if (instalado && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+  } catch (e) { st('sa', 'Não consegui preparar os avisos: ' + e.message, 'bad'); }
+})();
+
+$('ba').onclick = async () => {
+  $('ba').disabled = true; st('sa', 'Aguarde…');
+  try {
+    if (await Notification.requestPermission() !== 'granted') {
+      st('sa', 'Os avisos estão bloqueados. Libere nas configurações do celular ou do Chrome e tente de novo.', 'bad');
+      return;
+    }
+    const r = await navigator.serviceWorker.ready;
+    mostra(await r.pushManager.getSubscription() || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(self.CHAVE_PUBLICA) }));
+  } catch (e) { st('sa', 'Não deu certo: ' + e.message, 'bad'); }
+  finally { $('ba').disabled = false; }
+};
+
+$('bc').onclick = async () => {
+  try { await navigator.clipboard.writeText($('cod').value); st('scst', 'Copiado.', 'ok'); }
+  catch (e) { $('cod').focus(); $('cod').select(); st('scst', 'O código está selecionado. Toque em Copiar.'); }
+};
+</script>
+</body>
+</html>
