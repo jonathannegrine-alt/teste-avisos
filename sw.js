@@ -1,5 +1,5 @@
-// versão 4: guarda a lista de avisos não vistos. Se a pessoa limpar, todos os que faltarem voltam sem som,
-// mesmo que o celular só avise do fechamento de um deles. Só saem ao tocar no aviso ou abrir o aplicativo.
+// versão 5: guarda a lista de avisos não vistos. Se a pessoa limpar, todos os que faltarem voltam sem som,
+// na hora da limpeza (se o celular deixar) ou no próximo lembrete sem som enviado pelo sistema. Só saem ao tocar no aviso ou abrir o aplicativo.
 importScripts('avisos-db.js?v=4');
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
@@ -27,10 +27,24 @@ async function repor() {
   }
 }
 
+// mostra sem som tudo o que ainda não foi visto, sem olhar a barra (aviso com a mesma etiqueta só é atualizado)
+async function mostrarTodos() {
+  for (const d of await self.Avisos.listar()) {
+    if (!(await self.Avisos.pegar(d.id))) continue; // foi visto enquanto mostrava os outros
+    await mostrar(d, true);
+    await tirarSeVisto(d.id);
+  }
+}
+async function tirarSeVisto(id) {
+  if (await self.Avisos.pegar(id)) return;
+  for (const n of await self.registration.getNotifications({ tag: etiqueta(id) })) n.close();
+}
+
 self.addEventListener('push', e => {
   e.waitUntil((async () => {
     let r = {};
     try { r = e.data ? e.data.json() : {}; } catch (_) { /* aviso sem conteúdo */ }
+    if (r.tipo === 'lembrar') { await mostrarTodos(); return; } // lembrete: não cria aviso novo
     const d = { titulo: String(r.titulo || 'Teste de avisos'), texto: String(r.texto || ''), link: linkValido(r.link), id: String(r.id || Date.now()) };
     try { await self.Avisos.guardar(d); } catch (_) { /* sem a lista, o aviso ainda aparece */ }
     await mostrar(d, false);
@@ -40,7 +54,11 @@ self.addEventListener('push', e => {
 
 self.addEventListener('notificationclose', e => {
   e.waitUntil((async () => {
-    // "limpar tudo" fecha um por vez: espera terminar e confere duas vezes
+    // na hora, sem esperar: o último fechamento de um "limpar tudo" traz todos de volta
+    const d = e.notification.data;
+    if (d && d.id) { await mostrar(d, true); await tirarSeVisto(d.id); }
+    await mostrarTodos();
+    // se o celular deixar, confere mais duas vezes depois que a limpeza terminar
     await espera(1500); await repor();
     await espera(3000); await repor();
   })());
