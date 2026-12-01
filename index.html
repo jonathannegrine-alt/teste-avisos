@@ -31,7 +31,7 @@ textarea{width:100%;height:110px;margin:10px 0;border:1px solid var(--l);border-
 <body>
 <main>
   <div>
-    <h1>Teste de avisos</h1>
+    <h1>Teste de avisos · versão 2</h1>
     <p class="m">Página só para testar notificações no celular. Não tem login, e o código do teste não fica salvo nesta página.</p>
   </div>
   <section>
@@ -69,7 +69,7 @@ const st = (i, t, c) => { $(i).textContent = t; $(i).className = 'st ' + (c || '
 if (instalado) {
   $('ti').textContent = 'Instalado. Você abriu pelo ícone.';
   $('mi').hidden = true;
-  $('ta').textContent = 'Toque no botão e escolha Permitir.';
+  $('ta').textContent = 'Toque no botão. Se o celular perguntar, escolha Permitir. Cada toque cria um código novo e cancela o anterior.';
 }
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedido = e; if (!instalado) $('bi').hidden = false; });
 addEventListener('appinstalled', () => {
@@ -86,16 +86,18 @@ const suporta = 'serviceWorker' in navigator && 'PushManager' in window && 'Noti
 function mostra(s) {
   $('cod').value = btoa(JSON.stringify(s));
   $('sc').hidden = false;
-  st('sa', 'Avisos permitidos.', 'ok');
-  $('ba').textContent = 'Conferir de novo';
+  st('sa', 'Avisos permitidos. Código gerado.', 'ok');
+  st('scst', '');
+  $('ba').textContent = 'Gerar novo código';
 }
 
 (async () => {
   if (!suporta) { $('ba').disabled = true; st('sa', 'Este navegador não aceita avisos. Abra no Chrome.', 'bad'); return; }
   try {
     const r = await navigator.serviceWorker.register('sw.js');
-    const s = await r.pushManager.getSubscription();
-    if (s && Notification.permission === 'granted') mostra(s);
+    if (!instalado) { $('ba').disabled = true; st('sa', 'Abra pelo ícone instalado para continuar. Se você já abriu pelo ícone, ele é só um atalho: apague e instale de novo.', 'bad'); return; }
+    // o código antigo pode ter sido cancelado pelo Google: nunca mostrar o antigo, sempre gerar outro
+    $('ba').textContent = 'Gerar novo código';
     if (instalado && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
   } catch (e) { st('sa', 'Não consegui preparar os avisos: ' + e.message, 'bad'); }
 })();
@@ -108,7 +110,9 @@ $('ba').onclick = async () => {
       return;
     }
     const r = await navigator.serviceWorker.ready;
-    mostra(await r.pushManager.getSubscription() || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(self.CHAVE_PUBLICA) }));
+    const antiga = await r.pushManager.getSubscription();
+    if (antiga) { $('sc').hidden = true; $('cod').value = ''; await antiga.unsubscribe(); }
+    mostra(await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(self.CHAVE_PUBLICA) }));
   } catch (e) { st('sa', 'Não deu certo: ' + e.message, 'bad'); }
   finally { $('ba').disabled = false; }
 };
