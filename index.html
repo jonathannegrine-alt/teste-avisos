@@ -31,9 +31,14 @@ textarea{width:100%;height:110px;margin:10px 0;border:1px solid var(--l);border-
 <body>
 <main>
   <div>
-    <h1>Teste de avisos · versão 2</h1>
+    <h1>Teste de avisos · versão 3</h1>
     <p class="m">Página só para testar notificações no celular. Não tem login, e o código do teste não fica salvo nesta página.</p>
   </div>
+  <section id="sv" hidden>
+    <h2 id="tv">Aviso</h2>
+    <p>Toque no botão para abrir a conversa deste aviso.</p>
+    <a class="b" id="lv" target="_blank" rel="noopener">Abrir conversa</a>
+  </section>
   <section>
     <h2>1. Instalar</h2>
     <p id="ti">No Chrome, toque em Instalar. Depois, abra pelo ícone novo na tela inicial.</p>
@@ -81,6 +86,35 @@ $('bi').onclick = async () => {
   pedido.prompt(); await pedido.userChoice; pedido = null; $('bi').hidden = true;
 };
 
+// aberto por um aviso: mostra o botão da conversa e mantém os outros avisos
+let veioDoAviso = false;
+(() => {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (!new URLSearchParams(location.search).has('aviso')) return;
+  veioDoAviso = true;
+  const link = p.get('link') || '';
+  if (/^https:\/\/claude\.ai\//.test(link)) {
+    $('tv').textContent = p.get('titulo') || 'Aviso';
+    $('lv').href = link;
+    $('sv').hidden = false;
+  }
+  history.replaceState(null, '', './'); // o link da conversa não fica no endereço
+})();
+// aberto pelo ícone: tira todos os avisos (fechar por aqui não faz o aviso voltar)
+async function tirarAvisos() {
+  if (!instalado || !('serviceWorker' in navigator)) return;
+  try {
+    const r = await navigator.serviceWorker.ready;
+    for (const n of await r.getNotifications()) n.close();
+    if (navigator.clearAppBadge) await navigator.clearAppBadge();
+  } catch (e) { /* sem avisos para tirar */ }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  // espera um pouco: se a volta foi por um toque em aviso, a página nova já terá aberto no lugar desta
+  setTimeout(() => { if (document.visibilityState === 'visible') tirarAvisos(); }, 1500);
+});
+
 const bytes = s => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const suporta = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 function mostra(s) {
@@ -98,7 +132,9 @@ function mostra(s) {
     if (!instalado) { $('ba').disabled = true; st('sa', 'Abra pelo ícone instalado para continuar. Se você já abriu pelo ícone, ele é só um atalho: apague e instale de novo.', 'bad'); return; }
     // o código antigo pode ter sido cancelado pelo Google: nunca mostrar o antigo, sempre gerar outro
     $('ba').textContent = 'Gerar novo código';
-    if (instalado && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+    r.update().catch(() => {});
+    if (await r.pushManager.getSubscription() && Notification.permission === 'granted') st('sa', 'Os avisos já estão permitidos. Não gere outro código, a não ser que o Claude peça.', 'ok');
+    if (!veioDoAviso) tirarAvisos();
   } catch (e) { st('sa', 'Não consegui preparar os avisos: ' + e.message, 'bad'); }
 })();
 
