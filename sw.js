@@ -1,4 +1,4 @@
-// versão 5: guarda a lista de avisos não vistos. Se a pessoa limpar, todos os que faltarem voltam sem som,
+// versão 1.5: guarda a lista de avisos não vistos. Se a pessoa limpar, todos os que faltarem voltam sem som,
 // na hora da limpeza (se o celular deixar) ou no próximo lembrete sem som enviado pelo sistema. Só saem ao tocar no aviso ou abrir o aplicativo.
 importScripts('avisos-db.js?v=4');
 self.addEventListener('install', () => self.skipWaiting());
